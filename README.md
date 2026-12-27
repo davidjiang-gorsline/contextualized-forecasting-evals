@@ -1,78 +1,69 @@
-# contextualized-forecasting-evals (cfevals)
+# contextualized-forecasting-evals
 
-Registry-first evaluation harness for contextualized time-series forecasting with strict as-of evaluation.
+Scores forecasting models that can read text (news, notes, constraints) alongside a time series.
 
-## What this repo provides
-- Uniform interfaces for contextualized models (LLMs, foundation time-series models, regressors).
-- Scenario benchmarks (context + RCRPS) and time-series benchmarks (walk-forward metrics).
-- Deterministic walk-forward backtesting with no leakage and versioned registry entries.
-- Frequency-aware evaluation via hourly/daily/weekly/monthly synthetic benchmarks.
-- Timestamped contextual events carried into model requests as-of each backtest cutoff.
-- Forecast outputs can include optional natural-language `justification_text`.
-- Context is native and mandatory in model requests for all forecasting runs.
-- Contract violations fail loudly with explicit errors (missing context, invalid forecast shapes, non-finite values).
-
-## Reliability guardrails
-- Mandatory context: time-series and scenario evaluators fail if no context is available as-of each sample.
-- Deterministic ordering: dataset points and context events are sorted before windowing/evaluation.
-- Strict validation: forecast horizon/shape/numeric finiteness are validated before scoring.
-- Explicit failures: registry/CLI/benchmark loading failures include benchmark/model IDs and actionable messages.
-- FNSPID ingestion uses deterministic parquet-shard scanning (no open-ended streaming loop behavior).
-
-## Quickstart (uv + Python 3.13)
+## Run it
 
 ```bash
-uv venv --python 3.13
-source .venv/bin/activate
-uv sync --extra dev
+uv sync
+uv run cfeval synthetic-daily --model naive
 ```
 
-## Run benchmarks
+This needs no network or API key. It prints the scores and saves them under `outputs/`.
 
-```bash
-cfeval benchmark.synthetic.daily.v1 --model model.naive.last.v1
-cfeval benchmark.cik.v1 --model model.naive.last.v1
-cfeval benchmark.fnspid.news_volume.primary.v1 --model model.naive.last.v1
-```
+You can name several benchmarks at once, and `--limit 5` runs only the first 5 tasks of each.
+`uv run cfeval --help` lists every option.
 
-Notes:
-- FNSPID benchmarks require network access on first run unless cached.
-- Context is mandatory for all forecasting runs; loaders must provide timestamped context events.
+## How it works
 
-Run the starter set:
+1. A **benchmark** produces a list of **tasks**. A task is a history of numbers, some text context, and the true future.
+2. A **model** gets everything except the true future and returns a **forecast**.
+3. The forecast is **scored** against the true future, and the scores are averaged over all tasks.
 
-```bash
-cfevalset benchmark_set.starter.v1 --model model.naive.last.v1
-cfevalset benchmark_set.multifreq.v1 --model model.naive.last.v1
-cfevalset benchmark_set.hedge_fund.v1 --model model.naive.last.v1
-```
+| File | What it does |
+| --- | --- |
+| `cfevals/run.py` | The `cfeval` command and the loop above. Start reading here. |
+| `cfevals/task.py` | Defines `Task` and `Forecast`, and cuts a long series into tasks without leaking the future |
+| `cfevals/benchmarks/` | One file per data source. `__init__.py` lists every benchmark and its settings |
+| `cfevals/models.py` | Every model |
+| `cfevals/metrics.py` | Every score |
 
-## Outputs
+## Benchmarks
 
-Results are written under `outputs/<benchmark_id>/<run_id>/<model_id>/` with
-`events.jsonl`, `results.json`, and `results.md`.
-- `events.jsonl` includes `context_event_count` and (if provided by model) `justification_text`.
+| Name | What it asks |
+| --- | --- |
+| `synthetic-hourly`, `-daily`, `-weekly`, `-monthly` | Forecast a made-up seasonal series. Offline. |
+| `fnspid` | Forecast how many news articles one stock gets per day, given the articles so far |
+| `cik` | [Context Is Key](https://huggingface.co/datasets/ServiceNow/context-is-key): forecast short series where the text matters |
 
-## Optional model dependencies
+`fnspid` and `cik` download from Hugging Face on first use. Set `CFEVALS_CACHE` to choose where the files go.
 
-```bash
-uv sync --extra chronos
-uv sync --extra openai
-```
+The `cik` score here is plain CRPS, averaged over tasks. It is **not** the official RCRPS, which also scales
+each task, weights a region of interest and penalizes broken constraints, so don't compare it with published results.
 
-## Environment and caching
+## Models
 
-- `OPENAI_API_KEY` is required for `model.openai.gpt4o-mini.v1`.
-- `CFEVALS_CACHE` (default `~/.cfevals/cache`) is used for dataset caching where supported.
+| Name | Setup |
+| --- | --- |
+| `naive` | None. Repeats the last value. |
+| `chronos-t5-small` | `uv sync --extra chronos` |
+| `gpt-4o-mini` | `uv sync --extra openai` and set `OPENAI_API_KEY` |
 
-## Add a benchmark or model (short version)
+## Scores
 
-- Benchmarks: implement `TimeSeriesBenchmark` or `ScenarioBenchmark`, then add a
-  versioned registry entry in `cfevals/registry/benchmarks/`.
-- Models: implement `Model.predict` and add a versioned entry in `cfevals/registry/models/`.
+Lower is better for all of them.
 
-## Development
+- `mae`, `rmse`: average error, in the units of the series
+- `smape`: error relative to the size of the values
+- `mase`: error relative to how much the history changes from one season to the next
+- `crps`: judges the whole range of samples a model returns; equals `mae` if it returns a single forecast
 
-```bash
-uv run pytest
-```
+## Output
+
+`outputs/<benchmark>/<run-id>/<model>/` holds `results.json` (average scores) and `forecasts.jsonl` (one line per task).
+
+## Add your own
+
+- **Model**: write a class with a `predict` method in `models.py` and add it to `MODELS`.
+- **Benchmark**: write a `load` function that returns tasks and add it to `BENCHMARKS` in `benchmarks/__init__.py`.
+  For one long series, `walk_forward` in `task.py` makes the tasks.

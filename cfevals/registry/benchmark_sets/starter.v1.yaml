@@ -1,5 +1,0 @@
-id: benchmark_set.starter.v1
-type: benchmark_set
-benchmarks:
-  - benchmark.synthetic.daily.v1
-  - benchmark.cik.v1
