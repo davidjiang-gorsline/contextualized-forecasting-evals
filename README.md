@@ -1,7 +1,7 @@
 # contextualized-forecasting-evals
 
 Walks a forecasting model forward through time and scores it. At every cutoff date the model gets only the
-numbers and text known by then. The engine does the cutting, so no benchmark or model can get it wrong.
+numbers and text known by then. The engine does the cutting, not the benchmark or the model.
 
 ## Run it
 
