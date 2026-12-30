@@ -4,19 +4,18 @@ Reads the FNSPID dataset from Hugging Face (downloaded once, then cached).
 """
 
 import os
-from collections.abc import Iterator
 
 import pandas as pd
 from huggingface_hub import hf_hub_download, list_repo_files
 
-from cfevals.task import Task, walk_forward
+from cfevals.interfaces import Series
 
 DATASET = "sabareesh88/FNSPID_nasdaq"
 MAX_ROWS_READ = 5000  # rows scanned from the start of the dataset, all symbols
 MAX_ARTICLES = 500  # articles kept for the chosen symbol
 
 
-def load(*, symbol: str, **windows) -> Iterator[Task]:
+def load(*, symbol: str, **windows) -> list[Series]:
     rows = _read_first_rows()
     rows = rows[rows["Stock_symbol"].str.upper() == symbol]
     rows = rows.assign(
@@ -28,14 +27,19 @@ def load(*, symbol: str, **windows) -> Iterator[Task]:
         raise ValueError(f"No FNSPID articles for {symbol!r} in the first {MAX_ROWS_READ} rows")
 
     per_day = articles.groupby(articles["time"].dt.normalize()).size().asfreq("D", fill_value=0)
-    return walk_forward(
-        per_day.index.to_pydatetime().tolist(),
-        per_day.astype(float).tolist(),
-        {"weekday": per_day.index.weekday.astype(float).tolist()},
-        list(zip(articles["time"].dt.to_pydatetime(), articles["text"])),
-        seasonal_period=7,
-        **windows,
-    )
+    # A day's count is only known once the day is over, so that is the time it gets.
+    day_ends = per_day.index + pd.Timedelta("1D") - pd.Timedelta("1s")
+    return [
+        Series(
+            id=f"fnspid-{symbol}",
+            times=day_ends.to_pydatetime().tolist(),
+            values=per_day.astype(float).tolist(),
+            context=list(zip(articles["time"].tolist(), articles["text"])),
+            features={"weekday": per_day.index.weekday.astype(float).tolist()},
+            seasonal_period=7,
+            **windows,
+        )
+    ]
 
 
 def _read_first_rows() -> pd.DataFrame:

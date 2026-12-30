@@ -1,4 +1,4 @@
-"""Every benchmark by name. Each entry is a function that returns the Tasks to forecast."""
+"""Every benchmark by name. Each entry is a function that returns the Series to walk through."""
 
 from functools import partial
 

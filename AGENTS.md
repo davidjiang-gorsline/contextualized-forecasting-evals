@@ -7,11 +7,14 @@ Read `README.md` first: it explains the whole design.
 - Don't add base classes, registries, config files or options until something in the repo needs them.
 
 ## Rules that keep results honest
-- A model never sees the future: `Task.future` is not passed to `predict`, and context is cut off at forecast time.
+- Walk-forward validation is the point of the repo. Only `walk_forward` in `engine.py` splits data by date.
+  Benchmarks return whole `Series`, and models receive only a `Past`.
+- In a `Series`, every date means "known from this moment on".
+- Every model subclasses `Model` and has the one method `predict`.
 - Runs are repeatable: fixed ordering and no hidden randomness in benchmarks.
-- Bad input fails loudly: missing context, wrong forecast length and NaN all raise an error.
-- Heavy dependencies (`torch`, `openai`) stay optional and are imported only by the model that needs them.
+- Bad input fails loudly: unordered dates, missing context, wrong forecast length and NaN all raise an error.
+- Heavy dependencies stay optional and are imported only by the model that needs them.
 
 ## Ideas for later
-More datasets (MoTime, TGTSF, MoAT, Time-MMD, TimeText, News-Signal Library), more models (TimeGPT, ARIMA, Moirai),
+More datasets (MoTime, TGTSF, MoAT, Time-MMD, TimeText, News-Signal Library), more models (ARIMA, Moirai),
 detrending and deseasonalizing, event forecasting, confidence intervals, and forecasting returns or volatility.

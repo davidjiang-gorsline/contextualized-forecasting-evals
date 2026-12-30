@@ -1,6 +1,7 @@
 # contextualized-forecasting-evals
 
-Scores forecasting models that can read text (news, notes, constraints) alongside a time series.
+Walks a forecasting model forward through time and scores it. At every cutoff date the model gets only the
+numbers and text known by then. The engine does the cutting, so no benchmark or model can get it wrong.
 
 ## Run it
 
@@ -11,22 +12,39 @@ uv run cfeval synthetic-daily --model naive
 
 This needs no network or API key. It prints the scores and saves them under `outputs/`.
 
-You can name several benchmarks at once, and `--limit 5` runs only the first 5 tasks of each.
+You can name several benchmarks at once, and `--limit 5` stops after 5 forecasts on each.
 `uv run cfeval --help` lists every option.
 
 ## How it works
 
-1. A **benchmark** produces a list of **tasks**. A task is a history of numbers, some text context, and the true future.
-2. A **model** gets everything except the true future and returns a **forecast**.
-3. The forecast is **scored** against the true future, and the scores are averaged over all tasks.
+```
+benchmark --Series--> engine --Past--> model --Forecast--> engine --> scores
+```
+
+1. A **benchmark** loads its data as one or more `Series`: dates, values and dated text, oldest first.
+2. The **engine** puts a cutoff in the series and cuts out a `Past`: only what is dated at or before the cutoff.
+3. The **model** receives that `Past` and returns a `Forecast` for the next few dates.
+4. The engine scores it, moves the cutoff one step forward and repeats until the series ends.
 
 | File | What it does |
 | --- | --- |
-| `cfevals/run.py` | The `cfeval` command and the loop above. Start reading here. |
-| `cfevals/task.py` | Defines `Task` and `Forecast`, and cuts a long series into tasks without leaking the future |
-| `cfevals/benchmarks/` | One file per data source. `__init__.py` lists every benchmark and its settings |
-| `cfevals/models.py` | Every model |
-| `cfevals/metrics.py` | Every score |
+| `cfevals/interfaces.py` | `Series`, `Past`, `Forecast` and the `Model` base class. Start reading here. |
+| `cfevals/engine.py` | The walk-forward loop |
+| `cfevals/metrics.py` | The scores |
+| `cfevals/benchmarks/` | One file per data source |
+| `cfevals/models/` | One file per model |
+| `cfevals/cli.py` | The `cfeval` command |
+
+## What the engine guarantees
+
+- A model never receives values, features or text dated after the cutoff, and never sees the true future.
+- A series whose dates are out of order or repeated is refused.
+- Every forecast has some text context, or the run stops.
+
+Each line of `forecasts.jsonl` records the cutoff and the date of the latest text the model saw, so you can check.
+
+Two things are outside its reach. It trusts the dates a benchmark gives, so text must be dated by when it became
+available. And a pretrained model may have seen the period you test on during its own training.
 
 ## Benchmarks
 
@@ -34,20 +52,22 @@ You can name several benchmarks at once, and `--limit 5` runs only the first 5 t
 | --- | --- |
 | `synthetic-hourly`, `-daily`, `-weekly`, `-monthly` | Forecast a made-up seasonal series. Offline. |
 | `fnspid` | Forecast how many news articles one stock gets per day, given the articles so far |
-| `cik` | [Context Is Key](https://huggingface.co/datasets/ServiceNow/context-is-key): forecast short series where the text matters |
+| `cik` | [Context Is Key](https://huggingface.co/datasets/ServiceNow/context-is-key): many short series where the text matters, each with one cutoff fixed by the dataset |
 
 `fnspid` and `cik` download from Hugging Face on first use. Set `CFEVALS_CACHE` to choose where the files go.
 
-The `cik` score here is plain CRPS, averaged over tasks. It is **not** the official RCRPS, which also scales
-each task, weights a region of interest and penalizes broken constraints, so don't compare it with published results.
-
 ## Models
 
-| Name | Setup |
-| --- | --- |
-| `naive` | None. Repeats the last value. |
-| `chronos-t5-small` | `uv sync --extra chronos` |
-| `gpt-4o-mini` | `uv sync --extra openai` and set `OPENAI_API_KEY` |
+| Name | Default version | Reads the text? | Setup |
+| --- | --- | --- | --- |
+| `naive` | Repeats the last value | No | None |
+| `openai` | `gpt-4o-mini` | Yes | `uv sync --extra openai`, `OPENAI_API_KEY` |
+| `chronos` | `amazon/chronos-t5-small` | No | `uv sync --extra chronos` |
+| `timestral` | `mistralai/Timestral-123M` | No | `uv sync --extra timestral` |
+| `timegpt` | `timegpt-2.1` | No | `uv sync --extra timegpt`, `NIXTLA_API_KEY` |
+
+Pick another version after a colon, such as `--model openai:gpt-4o` or `--model timestral:mistralai/Timestral-5M`.
+`openai` and `timegpt` make at least one paid API call per forecast, so try them with `--limit` first.
 
 ## Scores
 
@@ -57,13 +77,39 @@ Lower is better for all of them.
 - `smape`: error relative to the size of the values
 - `mase`: error relative to how much the history changes from one season to the next
 - `crps`: judges the whole range of samples a model returns; equals `mae` if it returns a single forecast
+- `rcrps` (`cik` only): the benchmark's official score. It is CRPS with extra weight on the period that matters,
+  a penalty for forecasts that break the task's limits, and scaling that makes tasks comparable
 
-## Output
+On `cik` the average uses the dataset's task weights, and `rcrps` is the one to report. The others mix series
+measured in different units. Models that return quantiles are scored on 100 samples read off them.
 
-`outputs/<benchmark>/<run-id>/<model>/` holds `results.json` (average scores) and `forecasts.jsonl` (one line per task).
+## Results
+
+| Model | Benchmark | Forecasts | MAE | MASE | CRPS |
+| --- | --- | --- | --- | --- | --- |
+| `naive` | `synthetic-hourly` | 187 | 1.365 | 1.134 | 1.365 |
+| `naive` | `synthetic-daily` | 107 | 2.123 | 3.130 | 2.123 |
+| `naive` | `synthetic-weekly` | 149 | 0.843 | 0.318 | 0.843 |
+| `naive` | `synthetic-monthly` | 109 | 2.110 | 2.803 | 2.110 |
+
+The other models, `fnspid` and `cik` have not been run on real data and weights yet.
 
 ## Add your own
 
-- **Model**: write a class with a `predict` method in `models.py` and add it to `MODELS`.
-- **Benchmark**: write a `load` function that returns tasks and add it to `BENCHMARKS` in `benchmarks/__init__.py`.
-  For one long series, `walk_forward` in `task.py` makes the tasks.
+**A model** is a class with one method. Put it in a file in `cfevals/models/` and add it to `MODELS` in `__init__.py`:
+
+```python
+class MyModel(Model):
+    def predict(self, past: Past) -> Forecast:
+        return Forecast(point=[sum(past.values) / len(past.values)] * past.horizon)
+```
+
+**A benchmark** is a function that returns `Series`. Put it in a file in `cfevals/benchmarks/` and add it to
+`BENCHMARKS` in `__init__.py`:
+
+```python
+def load() -> list[Series]:
+    return [Series(id="sales", times=..., values=..., context=[(date, "text"), ...], horizon=7, min_history=60)]
+```
+
+It never splits the data itself; the engine does that.
