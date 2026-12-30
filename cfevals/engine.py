@@ -1,12 +1,21 @@
-"""The walk-forward engine. All cutting of data by date happens here, for every benchmark and model."""
+"""The walk-forward engine. All cutting of data by date happens here, for every benchmark and model.
+
+    benchmark --Series--> engine --Past--> model --Forecast--> engine
+
+Benchmarks and models never import each other. This is where they meet.
+"""
 
 import json
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
+from dataclasses import replace
 from itertools import islice
 from pathlib import Path
 
-from cfevals.interfaces import Model, Past, Series
+import numpy as np
+
+from cfevals.benchmarks.base import Benchmark, Series
 from cfevals.metrics import score
+from cfevals.models.base import Forecast, Model, Past
 
 
 def walk_forward(series: Series, step: int = 1) -> Iterator[tuple[Past, list[float]]]:
@@ -27,13 +36,20 @@ def walk_forward(series: Series, step: int = 1) -> Iterator[tuple[Past, list[flo
         yield past, series.values[end : end + series.horizon]
 
 
-def run(benchmark: Iterable[Series], model: Model, output_dir: Path, step: int = 1, limit: int | None = None) -> dict:
-    """Score `model` at every cutoff. Writes forecasts.jsonl as it goes and results.json at the end."""
-    if not isinstance(model, Model):
-        raise TypeError(f"{type(model).__name__} must subclass cfevals.interfaces.Model")
+def run(
+    benchmark: Benchmark, model: Model, output_dir: Path, step: int = 1, limit: int | None = None, **settings: int
+) -> dict:
+    """Score `model` at every cutoff. Writes forecasts.jsonl as it goes and results.json at the end.
+
+    `settings` replace the benchmark's own horizon, min_history or max_history.
+    """
+    for given, template in ((benchmark, Benchmark), (model, Model)):
+        if not isinstance(given, template):
+            raise TypeError(f"{given!r} must be an instance of a {template.__name__} subclass")
     output_dir.mkdir(parents=True, exist_ok=True)
     scores, weights = [], []
-    windows = ((series, *window) for series in benchmark for window in walk_forward(series, step))
+    all_series = (replace(series, **settings) for series in benchmark.load())
+    windows = ((series, *window) for series in all_series for window in walk_forward(series, step))
     with open(output_dir / "forecasts.jsonl", "w") as log:
         for series, past, actual in islice(windows, limit):
             # Read these before the model runs, so that nothing it does to `past` can affect them.
@@ -46,7 +62,7 @@ def run(benchmark: Iterable[Series], model: Model, output_dir: Path, step: int =
             }
             history = list(past.values)
             forecast = model.predict(past)
-            scores.append(score(series, history, actual, forecast))
+            scores.append(_score(series, history, actual, forecast))
             weights.append(series.weight)
             record |= {
                 "forecast": forecast.point,
@@ -62,6 +78,30 @@ def run(benchmark: Iterable[Series], model: Model, output_dir: Path, step: int =
     metrics = {
         name: sum(weight * s[name] for weight, s in zip(weights, scores)) / sum(weights) for name in scores[0]
     }
-    results = {"num_forecasts": len(scores), "metrics": metrics}
-    (output_dir / "results.json").write_text(json.dumps(results, indent=2))
+    results = {
+        "benchmark": {"class": type(benchmark).__name__, **vars(benchmark), **settings},
+        "model": {"class": type(model).__name__, "version": model.version},
+        "step": step,
+        "limit": limit,
+        "num_forecasts": len(scores),
+        "metrics": metrics,
+    }
+    (output_dir / "results.json").write_text(json.dumps(results, indent=2, default=str))
     return results
+
+
+def _score(series: Series, history: list[float], actual: list[float], forecast: Forecast) -> dict[str, float]:
+    """Refuse a malformed forecast, then add the benchmark's own scores to the standard ones."""
+    actual = np.array(actual)
+    point = np.array(forecast.point, dtype=float)
+    samples = np.array(forecast.samples or [forecast.point], dtype=float)
+    horizon = len(actual)
+    if point.shape != (horizon,) or samples.shape != (len(samples), horizon):
+        raise ValueError(f"{series.id}: expected {horizon} steps, got point {point.shape}, samples {samples.shape}")
+    if not (np.isfinite(point).all() and np.isfinite(samples).all()):
+        raise ValueError(f"{series.id}: forecast contains NaN or infinity")
+
+    scores = score(actual, point, samples, np.array(history), series.seasonal_period)
+    if series.extra_scores:
+        scores |= series.extra_scores(actual, samples)
+    return scores

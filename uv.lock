@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -172,7 +172,7 @@ chronos = [
     { name = "chronos-forecasting" },
     { name = "torch" },
 ]
-openai = [
+openrouter = [
     { name = "openai" },
 ]
 timegpt = [
@@ -190,13 +190,13 @@ requires-dist = [
     { name = "huggingface-hub" },
     { name = "nixtla", marker = "extra == 'timegpt'", specifier = ">=0.9.1" },
     { name = "numpy" },
-    { name = "openai", marker = "extra == 'openai'" },
+    { name = "openai", marker = "extra == 'openrouter'" },
     { name = "pandas" },
     { name = "timestral", marker = "extra == 'timestral'", git = "https://github.com/mistralai/timestral?rev=v1.0.0" },
     { name = "torch", marker = "extra == 'chronos'" },
     { name = "torch", marker = "extra == 'timestral'" },
 ]
-provides-extras = ["chronos", "openai", "timestral", "timegpt"]
+provides-extras = ["chronos", "openrouter", "timestral", "timegpt"]
 
 [[package]]
 name = "charset-normalizer"

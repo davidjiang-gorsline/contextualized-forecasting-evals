@@ -1,4 +1,4 @@
-from cfevals.interfaces import Forecast, Model, Past
+from cfevals.models.base import Forecast, Model, Past
 
 
 class Timestral(Model):
@@ -7,6 +7,7 @@ class Timestral(Model):
     def __init__(self, version: str = "mistralai/Timestral-123M"):
         from timestral import TimestralForecaster  # needs `uv sync --extra timestral`
 
+        self.version = version
         self.forecaster = TimestralForecaster.from_pretrained(version)
 
     def predict(self, past: Past) -> Forecast:

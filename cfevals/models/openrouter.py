@@ -1,21 +1,23 @@
 import json
+import os
 
-from cfevals.interfaces import Forecast, Model, Past
+from cfevals.models.base import Forecast, Model, Past
 
 
-class OpenAIChat(Model):
-    """Asks an OpenAI chat model for a forecast, giving it the dates, values, features and text."""
+class OpenRouter(Model):
+    """Asks any chat model on OpenRouter for a forecast, giving it the dates, values, features and text.
+
+    `version` is the model's id on https://openrouter.ai/models.
+    """
 
     max_attempts = 3
     max_context_items = 64  # only the most recent ones go in the prompt
 
-    def __init__(self, version: str = "gpt-4o-mini"):
-        from openai import OpenAI  # needs `uv sync --extra openai` and OPENAI_API_KEY
+    def __init__(self, version: str = "openai/gpt-6-luna"):
+        from openai import OpenAI  # OpenRouter speaks OpenAI's API; needs `uv sync --extra openrouter`
 
         self.version = version
-        self.client = OpenAI()
-        # Zero makes answers as repeatable as possible, but newer models refuse the setting.
-        self.options = {"temperature": 0} if version.startswith("gpt-4") else {}
+        self.client = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=os.environ["OPENROUTER_API_KEY"])
 
     def predict(self, past: Past) -> Forecast:
         messages = [
@@ -23,7 +25,11 @@ class OpenAIChat(Model):
             {"role": "user", "content": _prompt(past, self.max_context_items)},
         ]
         for _ in range(self.max_attempts):
-            response = self.client.chat.completions.create(model=self.version, messages=messages, **self.options)
+            # Zero makes answers as repeatable as possible. OpenRouter drops it for models that don't support it.
+            response = self.client.chat.completions.create(model=self.version, messages=messages, temperature=0)
+            # OpenRouter reports a failure part-way through as a normal response, and asking again would not fix it.
+            if not response.choices or response.choices[0].finish_reason in ("error", "length", "content_filter"):
+                raise RuntimeError(f"{self.version} did not finish its answer: {response.model_dump_json()}")
             reply = response.choices[0].message.content or ""
             try:
                 return _parse_reply(reply, past.horizon)

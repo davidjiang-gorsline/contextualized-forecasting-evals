@@ -1,4 +1,4 @@
-from cfevals.interfaces import Forecast, Model, Past
+from cfevals.models.base import Forecast, Model, Past
 
 
 class Naive(Model):

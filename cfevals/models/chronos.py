@@ -1,4 +1,4 @@
-from cfevals.interfaces import Forecast, Model, Past
+from cfevals.models.base import Forecast, Model, Past
 
 
 class Chronos(Model):
@@ -7,6 +7,7 @@ class Chronos(Model):
     def __init__(self, version: str = "amazon/chronos-t5-small"):
         from chronos import ChronosPipeline  # needs `uv sync --extra chronos`
 
+        self.version = version
         self.pipeline = ChronosPipeline.from_pretrained(version)
 
     def predict(self, past: Past) -> Forecast:

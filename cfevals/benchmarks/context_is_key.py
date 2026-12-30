@@ -12,34 +12,38 @@ from fractions import Fraction
 from functools import partial
 
 import numpy as np
+import pandas as pd
 
-from cfevals.interfaces import Series
+from cfevals.benchmarks.base import Benchmark, Series
 from cfevals.metrics import crps
 
 
-def load() -> Iterator[Series]:
-    from datasets import load_dataset  # slow import, so only when this benchmark runs
+class ContextIsKey(Benchmark):
+    fixed_cutoff = True
 
-    rows = load_dataset("ServiceNow/context-is-key", split="test", cache_dir=os.environ.get("CFEVALS_CACHE"))
-    for row in rows:
-        past, future = _read_values(row["past_time"]), _read_values(row["future_time"])
-        cutoff = past[-1][0]
-        times, values = zip(*past, *future)
-        yield Series(
-            id=f"{row['name']}-{row['seed']}",
-            times=list(times),
-            values=list(values),
-            context=[
-                (cutoff, f"{field.capitalize()}: {row[field]}")
-                for field in ("background", "scenario", "constraints")
-                if row[field]
-            ],
-            horizon=len(future),
-            min_history=len(past),
-            seasonal_period=max(row["seasonal_period"], 1),
-            weight=float(Fraction(row["weight"])),
-            extra_scores=partial(rcrps, row),
-        )
+    def load(self) -> Iterator[Series]:
+        from datasets import load_dataset  # slow import, so only when this benchmark runs
+
+        rows = load_dataset("ServiceNow/context-is-key", split="test", cache_dir=os.environ.get("CFEVALS_CACHE"))
+        for row in rows:
+            past, future = _read_values(row["past_time"]), _read_values(row["future_time"])
+            cutoff = past[-1][0]
+            times, values = zip(*past, *future)
+            yield Series(
+                id=f"{row['name']}-{row['seed']}",
+                times=list(times),
+                values=list(values),
+                context=[
+                    (cutoff, f"{field.capitalize()}: {row[field]}")
+                    for field in ("background", "scenario", "constraints")
+                    if row[field]
+                ],
+                horizon=len(future),
+                min_history=len(past),
+                seasonal_period=max(row["seasonal_period"], 1),
+                weight=float(Fraction(row["weight"])),
+                extra_scores=partial(rcrps, row),
+            )
 
 
 def rcrps(row: dict, actual: np.ndarray, samples: np.ndarray) -> dict[str, float]:
@@ -69,6 +73,9 @@ def rcrps(row: dict, actual: np.ndarray, samples: np.ndarray) -> dict[str, float
 
 
 def _read_values(text: str) -> list[tuple[datetime, float]]:
-    """Parse '{"column": {"timestamp": value, ...}}'. The dataset always has exactly one column."""
+    """Parse '{"column": {"timestamp": value, ...}}'. The dataset always has exactly one column.
+
+    Monthly series give only "2023-11", which pandas reads as the first of the month.
+    """
     (column,) = json.loads(text).values()
-    return [(datetime.fromisoformat(time), float(value)) for time, value in column.items() if value is not None]
+    return [(pd.Timestamp(time).to_pydatetime(), float(value)) for time, value in column.items() if value is not None]

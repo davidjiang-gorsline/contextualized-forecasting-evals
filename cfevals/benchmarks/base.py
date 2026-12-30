@@ -1,13 +1,8 @@
-"""What benchmarks, models and the engine hand to each other.
-
-    benchmark --Series--> engine --Past--> model --Forecast--> engine
-
-A model only ever receives a Past, which the engine cuts from a Series at the cutoff date.
-"""
+"""The template every benchmark follows, and the Series it returns."""
 
 import math
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from itertools import pairwise
@@ -46,40 +41,14 @@ class Series:
                 raise ValueError(f"{self.id}: times must be in order without repeats, but {later} follows {earlier}")
 
 
-@dataclass
-class Past:
-    """Everything a model may know at the cutoff. The cutoff is the last entry of `times`."""
+class Benchmark(ABC):
+    """The template for a benchmark: where the data comes from and how it becomes Series.
 
-    times: list[datetime]
-    values: list[float]
-    context: list[tuple[datetime, str]]  # oldest first
-    features: dict[str, list[float]]
-    future_times: list[datetime]  # the dates to forecast, without their values
+    Settings such as a stock symbol go in the constructor. Reading and downloading go in `load`.
+    """
 
-    @property
-    def horizon(self) -> int:
-        return len(self.future_times)
-
-
-@dataclass
-class Forecast:
-    point: list[float]  # one value per future date
-    samples: list[list[float]] | None = None  # possible futures, each as long as `point`
-    justification: str | None = None
-
-    @classmethod
-    def from_quantiles(cls, point, levels: list[float], quantiles, justification=None) -> "Forecast":
-        """Build from one row of values per quantile level, by reading off 100 evenly spaced levels."""
-        order = np.argsort(levels)
-        levels = np.array(levels, dtype=float)[order]
-        quantiles = np.array(quantiles, dtype=float)[order]
-        even_levels = (np.arange(100) + 0.5) / 100
-        samples = np.array([np.interp(even_levels, levels, step) for step in quantiles.T]).T
-        return cls([float(value) for value in point], samples.tolist(), justification)
-
-
-class Model(ABC):
-    """Every model subclasses this. One that needs training fits on `past` inside `predict`."""
+    fixed_cutoff = False  # True if the dataset sets each cutoff, so walk-forward settings cannot change it
 
     @abstractmethod
-    def predict(self, past: Past) -> Forecast: ...
+    def load(self) -> Iterable[Series]:
+        """Return every series whole, future included. Never split by date here; the engine does that."""

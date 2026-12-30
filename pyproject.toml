@@ -16,7 +16,7 @@ repository = "https://github.com/davidjiang-gorsline/contextualized-forecasting-
 
 [project.optional-dependencies]
 chronos = ["chronos-forecasting", "torch"]
-openai = ["openai"]
+openrouter = ["openai"]
 timestral = ["timestral @ git+https://github.com/mistralai/timestral@v1.0.0", "torch"]
 # Versions before 0.9.1 depend on orjson, which has unpatched security holes.
 timegpt = ["nixtla>=0.9.1"]
