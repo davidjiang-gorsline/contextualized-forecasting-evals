@@ -1,6 +1,7 @@
 [project]
 name = "cfevals"
 version = "0.1.0"
+description = "Score forecasting models that can read text context alongside a time series"
 requires-python = ">=3.13"
 readme = "README.md"
 dependencies = [
@@ -8,31 +9,24 @@ dependencies = [
     "huggingface-hub",
     "numpy",
     "pandas",
-    "pyyaml",
 ]
 
 [project.urls]
 repository = "https://github.com/davidjiang-gorsline/contextualized-forecasting-evals"
 
 [project.optional-dependencies]
-dev = ["pytest"]
-formatters = ["black", "isort", "autoflake", "ruff"]
 chronos = ["chronos-forecasting", "torch"]
 openai = ["openai"]
+timestral = ["timestral @ git+https://github.com/mistralai/timestral@v1.0.0", "torch"]
+# Versions before 0.9.1 depend on orjson, which has unpatched security holes.
+timegpt = ["nixtla>=0.9.1"]
 
 [project.scripts]
-cfeval = "cfevals.cli.cfeval:main"
-cfevalset = "cfevals.cli.cfevalset:main"
+cfeval = "cfevals.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["cfevals", "cfevals.*"]
-
-[tool.setuptools.package-data]
-cfevals = ["registry/**/*.yaml"]
-
-[tool.pytest.ini_options]
-pythonpath = ["."]
 
 [tool.uv]
 package = true

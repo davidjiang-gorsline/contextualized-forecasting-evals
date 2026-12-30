@@ -1,27 +1,16 @@
-from __future__ import annotations
-
-import importlib.util
-from dataclasses import dataclass
-
-import numpy as np
-
-from cfevals.models.base import ForecastRequest, ForecastResult, Model
+from cfevals.interfaces import Forecast, Model, Past
 
 
-@dataclass
-class ChronosModel(Model):
-    model_name: str = "amazon/chronos-t5-small"
+class Chronos(Model):
+    """Amazon's pretrained time-series model. Uses the values only, not the text."""
 
-    def __post_init__(self) -> None:
-        if importlib.util.find_spec("chronos") is None:
-            raise RuntimeError("chronos-forecasting is not installed")
-        from chronos import ChronosPipeline  # noqa: PLC0415
+    def __init__(self, version: str = "amazon/chronos-t5-small"):
+        from chronos import ChronosPipeline  # needs `uv sync --extra chronos`
 
-        self.pipeline = ChronosPipeline.from_pretrained(self.model_name)
+        self.pipeline = ChronosPipeline.from_pretrained(version)
 
-    def predict(self, request: ForecastRequest) -> ForecastResult:
-        history = np.asarray(request.history, dtype=float)
-        forecast = self.pipeline.predict(history, prediction_length=request.horizon)
-        values = forecast.mean(axis=0).tolist()
-        samples = forecast.tolist()
-        return ForecastResult(point_forecast=[float(v) for v in values], samples=samples)
+    def predict(self, past: Past) -> Forecast:
+        import torch
+
+        samples = self.pipeline.predict(torch.tensor(past.values), prediction_length=past.horizon)[0]
+        return Forecast(point=samples.mean(dim=0).tolist(), samples=samples.tolist())
