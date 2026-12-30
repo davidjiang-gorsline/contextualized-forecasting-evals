@@ -12,6 +12,7 @@ from fractions import Fraction
 from functools import partial
 
 import numpy as np
+import pandas as pd
 
 from cfevals.interfaces import Series
 from cfevals.metrics import crps
@@ -69,6 +70,9 @@ def rcrps(row: dict, actual: np.ndarray, samples: np.ndarray) -> dict[str, float
 
 
 def _read_values(text: str) -> list[tuple[datetime, float]]:
-    """Parse '{"column": {"timestamp": value, ...}}'. The dataset always has exactly one column."""
+    """Parse '{"column": {"timestamp": value, ...}}'. The dataset always has exactly one column.
+
+    Monthly series give only "2023-11", which pandas reads as the first of the month.
+    """
     (column,) = json.loads(text).values()
-    return [(datetime.fromisoformat(time), float(value)) for time, value in column.items() if value is not None]
+    return [(pd.Timestamp(time).to_pydatetime(), float(value)) for time, value in column.items() if value is not None]

@@ -85,14 +85,46 @@ measured in different units. Models that return quantiles are scored on 100 samp
 
 ## Results
 
-| Model | Benchmark | Forecasts | MAE | MASE | CRPS |
-| --- | --- | --- | --- | --- | --- |
-| `naive` | `synthetic-hourly` | 187 | 1.365 | 1.134 | 1.365 |
-| `naive` | `synthetic-daily` | 107 | 2.123 | 3.130 | 2.123 |
-| `naive` | `synthetic-weekly` | 149 | 0.843 | 0.318 | 0.843 |
-| `naive` | `synthetic-monthly` | 109 | 2.110 | 2.803 | 2.110 |
+Run on 2026-12-30 with each model's default version. Lower is better, and bold marks the best.
 
-The other models, `fnspid` and `cik` have not been run on real data and weights yet.
+**`cik`**: all 355 series (71 tasks, 5 versions of each)
+
+| Model | RCRPS |
+| --- | --- |
+| `naive` | 0.332 |
+| `chronos` | **0.327** |
+| `timestral` | 0.329 |
+
+These are too close to call: resampling the tasks moves the gaps by far more than their size. None of the three
+reads the text, which this benchmark is built around, so treat them as the no-text baseline.
+The benchmark's authors [published](https://github.com/ServiceNow/context-is-key-forecasting#official-results)
+per-series scores for the same Chronos model, which average 0.328.
+
+**`fnspid`**: articles per day about one stock (Agilent, `A`), 440 forecasts of 3 days each, cutoffs from
+2022-09-30 to 2023-12-13
+
+| Model | MAE | MASE | CRPS |
+| --- | --- | --- | --- |
+| `naive` | 1.154 | 1.338 | 1.154 |
+| `chronos` | 1.016 | 1.177 | 0.618 |
+| `timestral` | **0.740** | **0.876** | **0.539** |
+
+Most days have no articles, so always forecasting zero gets an MAE of 0.848. Only `timestral` beats that.
+
+**Synthetic**, `naive` only
+
+| Benchmark | Forecasts | MAE | MASE | CRPS |
+| --- | --- | --- | --- | --- |
+| `synthetic-hourly` | 187 | 1.365 | 1.134 | 1.365 |
+| `synthetic-daily` | 107 | 2.123 | 3.130 | 2.123 |
+| `synthetic-weekly` | 149 | 0.843 | 0.318 | 0.843 |
+| `synthetic-monthly` | 109 | 2.110 | 2.803 | 2.110 |
+
+`openai` and `timegpt` have not been run yet because they need API keys. `chronos` draws random samples, so its
+scores change slightly from run to run.
+
+To repeat a real-data run: `uv run cfeval cik fnspid --model timestral`. On 4 CPU cores with all runs side by side,
+the slowest (`chronos` on `cik`) took 9 minutes.
 
 ## Add your own
 
