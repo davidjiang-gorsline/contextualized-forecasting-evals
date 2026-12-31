@@ -1,5 +1,6 @@
 """The template every model follows, the Past it receives and the Forecast it returns."""
 
+import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
@@ -54,3 +55,10 @@ class Model(ABC):
 
         Called once per cutoff. A model that needs training fits on `past` in here.
         """
+
+
+def api_key(name: str) -> str:
+    key = os.environ.get(name)
+    if not key:
+        raise ValueError(f"{name} is not set. Add it to .env in the repo folder (see .env.example).")
+    return key

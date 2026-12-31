@@ -1,4 +1,4 @@
-from cfevals.models.base import Forecast, Model, Past
+from cfevals.models.base import Forecast, Model, Past, api_key
 
 LEVELS = [0.01, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99]
 
@@ -10,9 +10,9 @@ class TimeGPT(Model):
     """
 
     def __init__(self, version: str = "timegpt-2.1"):
-        from nixtla import NixtlaClient  # needs `uv sync --extra timegpt` and NIXTLA_API_KEY
+        from nixtla import NixtlaClient  # needs `uv sync --extra timegpt`
 
-        self.client = NixtlaClient()
+        self.client = NixtlaClient(api_key=api_key("NIXTLA_API_KEY"))
         self.version = version
 
     def predict(self, past: Past) -> Forecast:

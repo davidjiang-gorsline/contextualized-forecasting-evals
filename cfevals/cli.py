@@ -4,12 +4,15 @@ import argparse
 from datetime import datetime
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 from cfevals.benchmarks import BENCHMARKS
 from cfevals.engine import run
 from cfevals.models import MODELS, load_model
 
 
 def main() -> None:
+    load_dotenv(Path(__file__).parents[1] / ".env", override=True)  # .env wins over keys exported in the shell
     parser = argparse.ArgumentParser(description="Walk a forecasting model forward through one or more benchmarks.")
     parser.add_argument("benchmarks", nargs="+", choices=BENCHMARKS, metavar="benchmark", help=", ".join(BENCHMARKS))
     parser.add_argument("--model", required=True, help=f"{', '.join(MODELS)}, or openrouter:<any OpenRouter model id>")

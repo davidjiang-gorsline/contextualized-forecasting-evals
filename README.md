@@ -69,23 +69,26 @@ available. And a pretrained model may have seen the period you test on during it
 | `fnspid` | Forecast how many news articles one stock gets per day, given the articles so far |
 | `cik` | [Context Is Key](https://huggingface.co/datasets/ServiceNow/context-is-key): many short series where the text matters, each with one cutoff fixed by the dataset |
 
-`fnspid` and `cik` download from Hugging Face on first use. Set `CFEVALS_CACHE` to choose where the files go.
+`fnspid` and `cik` download from Hugging Face on first use. Set `CFEVALS_CACHE` in `.env` to choose where the files go.
 
 ## Models
 
 | Name | Default version | Reads the text? | Setup |
 | --- | --- | --- | --- |
 | `naive` | Repeats the last value | No | None |
-| `openrouter` | `openai/gpt-6-luna` | Yes | `uv sync --extra openrouter`, `OPENROUTER_API_KEY` |
+| `openrouter` | `openai/gpt-6-luna` | Yes | `uv sync --extra openrouter`, `OPENROUTER_API_KEY` in `.env` |
 | `chronos` | `amazon/chronos-t5-small` | No | `uv sync --extra chronos` |
 | `timestral` | `mistralai/Timestral-123M` | No | `uv sync --extra timestral` |
-| `timegpt` | `timegpt-2.1` | No | `uv sync --extra timegpt`, `NIXTLA_API_KEY` |
+| `timegpt` | `timegpt-2.1` | No | `uv sync --extra timegpt`, `NIXTLA_API_KEY` in `.env` |
 
 Pick another version after a colon, such as `--model timestral:mistralai/Timestral-5M`. `openrouter` runs any chat model
 by its id on [OpenRouter](https://openrouter.ai/models), such as `--model openrouter:anthropic/claude-sonnet-5.6`.
 
-API keys are read only from the environment variables above and are never saved with the results.
+API keys live in a `.env` file in the repo folder. Copy `.env` to `.env` and fill in the ones you need. `cfeval`
+reads it on every run, git ignores it, and keys are never saved with the results.
+
 `openrouter` and `timegpt` make at least one paid API call per forecast, so try them with `--limit` first.
+OpenRouter ids that end in `:free` cost nothing, but they are slow and often rate limited.
 
 ## Scores
 

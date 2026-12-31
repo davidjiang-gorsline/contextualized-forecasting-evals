@@ -9,6 +9,7 @@ dependencies = [
     "huggingface-hub",
     "numpy",
     "pandas",
+    "python-dotenv",
 ]
 
 [project.urls]

@@ -1,7 +1,6 @@
 import json
-import os
 
-from cfevals.models.base import Forecast, Model, Past
+from cfevals.models.base import Forecast, Model, Past, api_key
 
 
 class OpenRouter(Model):
@@ -17,7 +16,11 @@ class OpenRouter(Model):
         from openai import OpenAI  # OpenRouter speaks OpenAI's API; needs `uv sync --extra openrouter`
 
         self.version = version
-        self.client = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=os.environ["OPENROUTER_API_KEY"])
+        self.client = OpenAI(
+            base_url="https://openrouter.ai/api/v1",
+            api_key=api_key("OPENROUTER_API_KEY"),
+            max_retries=8,  # providers are often briefly rate limited, above all for free models
+        )
 
     def predict(self, past: Past) -> Forecast:
         messages = [

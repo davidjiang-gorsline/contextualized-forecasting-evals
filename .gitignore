@@ -18,6 +18,6 @@ dist
 .mypy_cache/
 .coverage
 
-openai-key.txt
+.env
 *.code-workspace
 outputs/
